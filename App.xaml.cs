@@ -1,6 +1,7 @@
 using Microsoft.Win32;
 using System.IO;
 using System.Windows;
+using System.Windows.Media.Imaging;
 using XCapture.Models;
 using XCapture.Services;
 using XCapture.Windows;
@@ -22,6 +23,12 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (TryRenderShellPreview(e.Args, out var previewExitCode))
+        {
+            Shutdown(previewExitCode);
+            return;
+        }
+
         _singleInstance = new SingleInstanceService();
         if (!_singleInstance.IsPrimaryInstance)
         {
@@ -81,6 +88,30 @@ public partial class App : Application
 
         Window updateOwner = _imageViewerWindow is not null ? _imageViewerWindow : _mainWindow;
         _ = UpdateService.CheckForUpdatesAsync(updateOwner);
+    }
+
+    private static bool TryRenderShellPreview(IReadOnlyList<string> arguments, out int exitCode)
+    {
+        exitCode = 0;
+        if (arguments.Count != 3 || !string.Equals(arguments[0], "--render-shell-preview", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        try
+        {
+            var bitmap = ImageFileService.LoadImage(arguments[1]);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            using var output = File.Create(arguments[2]);
+            encoder.Save(output);
+        }
+        catch
+        {
+            exitCode = 1;
+        }
+
+        return true;
     }
 
     private void StartRegionCapture()

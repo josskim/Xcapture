@@ -6,6 +6,7 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 
 [assembly: ComVisible(false)]
@@ -257,8 +258,8 @@ namespace XCapture.ShellExtension
 
             var verbOffset = IntPtr.Size == 8 ? 16 : 12;
             var verb = Marshal.ReadIntPtr(commandInfo, verbOffset);
-            var command = verb == IntPtr.Zero ? 0 : Marshal.ReadInt16(verb);
-            if (command != 0 && command != 1)
+            var commandOffset = verb.ToInt64();
+            if (commandOffset < 0 || commandOffset > 1)
             {
                 return;
             }
@@ -383,6 +384,11 @@ namespace XCapture.ShellExtension
                 return LoadCachedShellThumbnail(path);
             }
 
+            if (IsSvgDocument(path))
+            {
+                return LoadCachedSvgThumbnail(path) ?? LoadCachedShellThumbnail(path);
+            }
+
             try
             {
                 return Image.FromFile(path);
@@ -392,6 +398,103 @@ namespace XCapture.ShellExtension
                 Image image = PsdImageDecoder.TryLoad(path);
                 return image ?? LoadCachedShellThumbnail(path);
             }
+        }
+
+        private static bool IsSvgDocument(string path)
+        {
+            if (Path.GetExtension(path).Equals(".svg", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            try
+            {
+                using (var reader = new StreamReader(path, Encoding.UTF8, true))
+                {
+                    var header = new char[4096];
+                    var length = reader.ReadBlock(header, 0, header.Length);
+                    return new string(header, 0, length).IndexOf("<svg", StringComparison.OrdinalIgnoreCase) >= 0;
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static Image LoadCachedSvgThumbnail(string path)
+        {
+            var executable = Path.Combine(Path.GetDirectoryName(typeof(XCaptureContextMenu).Assembly.Location) ?? string.Empty, "XCapture.exe");
+            if (!File.Exists(executable))
+            {
+                return null;
+            }
+
+            string cachePath;
+            try
+            {
+                var file = new FileInfo(path);
+                var cacheKey = string.Concat(path.ToUpperInvariant(), "|", file.Length, "|", file.LastWriteTimeUtc.Ticks);
+                using (var sha = SHA256.Create())
+                {
+                    var hash = sha.ComputeHash(Encoding.UTF8.GetBytes(cacheKey));
+                    var fileName = BitConverter.ToString(hash).Replace("-", string.Empty) + ".png";
+                    var cacheDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "XCapture", "ShellPreviewCache");
+                    Directory.CreateDirectory(cacheDirectory);
+                    cachePath = Path.Combine(cacheDirectory, fileName);
+                }
+
+                if (!File.Exists(cachePath))
+                {
+                    var temporaryPath = cachePath + "." + Guid.NewGuid().ToString("N") + ".tmp.png";
+                    try
+                    {
+                        var startInfo = new ProcessStartInfo
+                        {
+                            FileName = executable,
+                            Arguments = "--render-shell-preview " + QuoteArgument(path) + " " + QuoteArgument(temporaryPath),
+                            UseShellExecute = false,
+                            CreateNoWindow = true,
+                            WindowStyle = ProcessWindowStyle.Hidden
+                        };
+
+                        using (var process = Process.Start(startInfo))
+                        {
+                            if (process == null || !process.WaitForExit(10000) || process.ExitCode != 0 || !File.Exists(temporaryPath))
+                            {
+                                if (process != null && !process.HasExited)
+                                {
+                                    process.Kill();
+                                }
+                                return null;
+                            }
+                        }
+
+                        File.Move(temporaryPath, cachePath);
+                    }
+                    finally
+                    {
+                        if (File.Exists(temporaryPath))
+                        {
+                            File.Delete(temporaryPath);
+                        }
+                    }
+                }
+
+                using (var cachedImage = Image.FromFile(cachePath))
+                {
+                    return new Bitmap(cachedImage);
+                }
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static string QuoteArgument(string value)
+        {
+            return "\"" + value.Replace("\"", "\\\"") + "\"";
         }
 
         private static Image LoadCachedShellThumbnail(string path)
