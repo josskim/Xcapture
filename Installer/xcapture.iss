@@ -1,7 +1,8 @@
 #define MyAppName "XCapture"
-#define MyAppVersion "1.0.25"
+#define MyAppVersion "1.0.26"
 #define MyAppPublisher "XCapture"
 #define MyAppExeName "XCapture.exe"
+#define ShellExtensionClsid "{{6D6B5E0B-79B5-4A36-B1E7-9A7F243A11D4}}"
 #define PublishDir "..\publish-latest"
 #define IconFile "..\Assets\app.ico"
 
@@ -23,6 +24,8 @@ CloseApplications=yes
 RestartApplications=no
 ChangesAssociations=yes
 UninstallDisplayIcon={app}\{#MyAppExeName}
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
 
 [Languages]
 Name: "korean"; MessagesFile: "compiler:Languages\Korean.isl"
@@ -61,9 +64,15 @@ Root: HKCU; Subkey: "Software\Classes\.bmp\OpenWithProgids"; ValueType: string; 
 Root: HKCU; Subkey: "Software\Classes\.gif\OpenWithProgids"; ValueType: string; ValueName: "XCapture.Image"; ValueData: ""; Tasks: imageviewer; Flags: uninsdeletevalue
 Root: HKCU; Subkey: "Software\Classes\.tif\OpenWithProgids"; ValueType: string; ValueName: "XCapture.Image"; ValueData: ""; Tasks: imageviewer; Flags: uninsdeletevalue
 Root: HKCU; Subkey: "Software\Classes\.tiff\OpenWithProgids"; ValueType: string; ValueName: "XCapture.Image"; ValueData: ""; Tasks: imageviewer; Flags: uninsdeletevalue
-Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\image\shell\XCapture.View"; ValueType: string; ValueName: "MUIVerb"; ValueData: "XCapture로 보기"; Tasks: imageviewer; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\image\shell\XCapture.View"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\{#MyAppExeName},0"; Tasks: imageviewer
-Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\image\shell\XCapture.View\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""; Tasks: imageviewer
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\image\shell\XCapture.View"; ValueType: none; Tasks: imageviewer; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\CLSID\{#ShellExtensionClsid}"; ValueType: string; ValueName: ""; ValueData: "XCapture 이미지 미리보기"; Tasks: imageviewer; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\CLSID\{#ShellExtensionClsid}\InprocServer32"; ValueType: string; ValueName: ""; ValueData: "mscoree.dll"; Tasks: imageviewer; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\CLSID\{#ShellExtensionClsid}\InprocServer32"; ValueType: string; ValueName: "ThreadingModel"; ValueData: "Both"; Tasks: imageviewer
+Root: HKCU; Subkey: "Software\Classes\CLSID\{#ShellExtensionClsid}\InprocServer32"; ValueType: string; ValueName: "Class"; ValueData: "XCapture.ShellExtension.XCaptureContextMenu"; Tasks: imageviewer
+Root: HKCU; Subkey: "Software\Classes\CLSID\{#ShellExtensionClsid}\InprocServer32"; ValueType: string; ValueName: "Assembly"; ValueData: "XCaptureShellExtension, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"; Tasks: imageviewer
+Root: HKCU; Subkey: "Software\Classes\CLSID\{#ShellExtensionClsid}\InprocServer32"; ValueType: string; ValueName: "RuntimeVersion"; ValueData: "v4.0.30319"; Tasks: imageviewer
+Root: HKCU; Subkey: "Software\Classes\CLSID\{#ShellExtensionClsid}\InprocServer32"; ValueType: string; ValueName: "CodeBase"; ValueData: "{app}\XCaptureShellExtension.dll"; Tasks: imageviewer
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\image\ShellEx\ContextMenuHandlers\XCapturePreview"; ValueType: string; ValueName: ""; ValueData: "{#ShellExtensionClsid}"; Tasks: imageviewer; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\XCapture\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "XCapture"; Tasks: imageviewer; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\XCapture\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "화면 캡처 및 이미지 뷰어"; Tasks: imageviewer
 Root: HKCU; Subkey: "Software\XCapture\Capabilities\FileAssociations"; ValueType: string; ValueName: ".png"; ValueData: "XCapture.Image"; Tasks: imageviewer

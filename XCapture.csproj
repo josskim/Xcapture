@@ -9,12 +9,19 @@
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <AssemblyName>XCapture</AssemblyName>
     <RootNamespace>XCapture</RootNamespace>
-    <Version>1.0.25</Version>
-    <AssemblyVersion>1.0.25.0</AssemblyVersion>
-    <FileVersion>1.0.25.0</FileVersion>
+    <Version>1.0.26</Version>
+    <AssemblyVersion>1.0.26.0</AssemblyVersion>
+    <FileVersion>1.0.26.0</FileVersion>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="ShellExtension\**" />
+    <None Include="ShellExtension\**" />
+  </ItemGroup>
   <ItemGroup>
     <Content Include="Assets\app.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Always" />
     <Content Include="doc\camera.mp3" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Always" TargetPath="Assets\camera.mp3" />
   </ItemGroup>
+  <Target Name="BuildShellExtension" AfterTargets="Publish">
+    <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\Tools\Build-ShellExtension.ps1&quot; -OutputDirectory &quot;$(PublishDir).&quot;" />
+  </Target>
 </Project>
