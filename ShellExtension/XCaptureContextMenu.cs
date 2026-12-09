@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.IO;
 using System.Reflection;
@@ -17,7 +18,7 @@ namespace XCapture.ShellExtension
     [ComImport]
     [Guid("0000010E-0000-0000-C000-000000000046")]
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    interface IDataObject
+    public interface IDataObject
     {
         void GetData(ref FORMATETC format, out STGMEDIUM medium);
         void GetDataHere(ref FORMATETC format, ref STGMEDIUM medium);
@@ -34,7 +35,7 @@ namespace XCapture.ShellExtension
     [ComImport]
     [Guid("000214E8-0000-0000-C000-000000000046")]
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    interface IShellExtInit
+    public interface IShellExtInit
     {
         void Initialize(IntPtr pidlFolder, IntPtr pDataObj, IntPtr hKeyProgId);
     }
@@ -43,7 +44,7 @@ namespace XCapture.ShellExtension
     [ComImport]
     [Guid("000214E4-0000-0000-C000-000000000046")]
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    interface IContextMenu
+    public interface IContextMenu
     {
         [PreserveSig] int QueryContextMenu(IntPtr hMenu, uint indexMenu, uint idCmdFirst, uint idCmdLast, uint flags);
         void InvokeCommand(IntPtr commandInfo);
@@ -54,7 +55,7 @@ namespace XCapture.ShellExtension
     [ComImport]
     [Guid("000214F4-0000-0000-C000-000000000046")]
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    interface IContextMenu2 : IContextMenu
+    public interface IContextMenu2 : IContextMenu
     {
         [PreserveSig] int HandleMenuMsg(uint message, IntPtr wParam, IntPtr lParam);
     }
@@ -63,13 +64,13 @@ namespace XCapture.ShellExtension
     [ComImport]
     [Guid("BCFCE0A0-EC17-11D0-8D10-00A0C90F2719")]
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    interface IContextMenu3 : IContextMenu2
+    public interface IContextMenu3 : IContextMenu2
     {
         [PreserveSig] int HandleMenuMsg2(uint message, IntPtr wParam, IntPtr lParam, IntPtr result);
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    struct FORMATETC
+    public struct FORMATETC
     {
         public short cfFormat;
         public IntPtr ptd;
@@ -79,7 +80,7 @@ namespace XCapture.ShellExtension
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    struct STGMEDIUM
+    public struct STGMEDIUM
     {
         public int tymed;
         public IntPtr unionmember;
@@ -160,6 +161,24 @@ namespace XCapture.ShellExtension
                     Marshal.ReleaseComObject(dataObject);
                 }
             }
+
+            if (!IsSupportedImagePath(_filePath))
+            {
+                _filePath = string.Empty;
+            }
+        }
+
+        private static bool IsSupportedImagePath(string path)
+        {
+            var extension = Path.GetExtension(path);
+            return extension.Equals(".png", StringComparison.OrdinalIgnoreCase)
+                || extension.Equals(".jpg", StringComparison.OrdinalIgnoreCase)
+                || extension.Equals(".jpeg", StringComparison.OrdinalIgnoreCase)
+                || extension.Equals(".bmp", StringComparison.OrdinalIgnoreCase)
+                || extension.Equals(".gif", StringComparison.OrdinalIgnoreCase)
+                || extension.Equals(".tif", StringComparison.OrdinalIgnoreCase)
+                || extension.Equals(".tiff", StringComparison.OrdinalIgnoreCase)
+                || extension.Equals(".psd", StringComparison.OrdinalIgnoreCase);
         }
 
         [PreserveSig]
@@ -329,8 +348,13 @@ namespace XCapture.ShellExtension
 
             try
             {
-                using (var source = Image.FromFile(_filePath))
+                using (var source = LoadPreviewImage(_filePath))
                 {
+                    if (source == null)
+                    {
+                        return;
+                    }
+
                     var size = FitInside(source.Size, new Rectangle(0, 0, ItemWidth - 18, PreviewItemHeight - 34));
                     _thumbnail = new Bitmap(size.Width, size.Height);
                     using (var graphics = Graphics.FromImage(_thumbnail))
@@ -344,6 +368,18 @@ namespace XCapture.ShellExtension
             catch
             {
                 _thumbnail = null;
+            }
+        }
+
+        private static Image LoadPreviewImage(string path)
+        {
+            try
+            {
+                return Image.FromFile(path);
+            }
+            catch
+            {
+                return PsdImageDecoder.TryLoad(path);
             }
         }
 
@@ -414,5 +450,205 @@ namespace XCapture.ShellExtension
             public UIntPtr itemData;
         }
 
+    }
+
+    internal static class PsdImageDecoder
+    {
+        public static Bitmap TryLoad(string path)
+        {
+            if (!Path.GetExtension(path).Equals(".psd", StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            try
+            {
+                using (var stream = File.OpenRead(path))
+                using (var reader = new BinaryReader(stream))
+                {
+                    if (ReadAscii(reader, 4) != "8BPS" || ReadUInt16(reader) != 1)
+                    {
+                        return null;
+                    }
+
+                    reader.ReadBytes(6);
+                    var channels = ReadUInt16(reader);
+                    var height = ReadUInt32(reader);
+                    var width = ReadUInt32(reader);
+                    var depth = ReadUInt16(reader);
+                    var colorMode = ReadUInt16(reader);
+                    if (colorMode != 3 || (depth != 8 && depth != 16) || width == 0 || height == 0 || width > 12000 || height > 12000 || (ulong)width * height > 60000000)
+                    {
+                        return null;
+                    }
+
+                    Skip(reader, ReadUInt32(reader));
+                    Skip(reader, ReadUInt32(reader));
+                    Skip(reader, ReadUInt32(reader));
+
+                    var compression = ReadUInt16(reader);
+                    if (compression != 0 && compression != 1)
+                    {
+                        return null;
+                    }
+
+                    var rowCounts = compression == 1 ? ReadRowCounts(reader, channels, height) : null;
+                    var pixelCount = checked((int)((ulong)width * height));
+                    var red = new byte[pixelCount];
+                    var green = new byte[pixelCount];
+                    var blue = new byte[pixelCount];
+                    var bytesPerSample = depth == 16 ? 2 : 1;
+
+                    for (var channel = 0; channel < channels; channel++)
+                    {
+                        var target = channel == 0 ? red : channel == 1 ? green : channel == 2 ? blue : null;
+                        for (var row = 0; row < height; row++)
+                        {
+                            var expectedBytes = checked((int)width * bytesPerSample);
+                            byte[] rowBytes;
+                            if (compression == 0)
+                            {
+                                rowBytes = reader.ReadBytes(expectedBytes);
+                                if (rowBytes.Length != expectedBytes)
+                                {
+                                    return null;
+                                }
+                            }
+                            else
+                            {
+                                var encodedLength = rowCounts[channel * height + row];
+                                var encoded = reader.ReadBytes(encodedLength);
+                                if (encoded.Length != encodedLength)
+                                {
+                                    return null;
+                                }
+
+                                rowBytes = UnpackBits(encoded, expectedBytes);
+                                if (rowBytes == null)
+                                {
+                                    return null;
+                                }
+                            }
+
+                            if (target != null)
+                            {
+                                var offset = row * (int)width;
+                                for (var column = 0; column < width; column++)
+                                {
+                                    target[offset + column] = rowBytes[column * bytesPerSample];
+                                }
+                            }
+                        }
+                    }
+
+                    var pixels = new byte[checked(pixelCount * 4)];
+                    for (var index = 0; index < pixelCount; index++)
+                    {
+                        var pixel = index * 4;
+                        pixels[pixel] = blue[index];
+                        pixels[pixel + 1] = green[index];
+                        pixels[pixel + 2] = red[index];
+                        pixels[pixel + 3] = 255;
+                    }
+
+                    var bitmap = new Bitmap((int)width, (int)height, PixelFormat.Format32bppArgb);
+                    var data = bitmap.LockBits(new Rectangle(0, 0, bitmap.Width, bitmap.Height), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+                    try
+                    {
+                        Marshal.Copy(pixels, 0, data.Scan0, pixels.Length);
+                    }
+                    finally
+                    {
+                        bitmap.UnlockBits(data);
+                    }
+
+                    return bitmap;
+                }
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static ushort[] ReadRowCounts(BinaryReader reader, ushort channels, uint height)
+        {
+            var counts = new ushort[checked(channels * (int)height)];
+            for (var index = 0; index < counts.Length; index++)
+            {
+                counts[index] = ReadUInt16(reader);
+            }
+
+            return counts;
+        }
+
+        private static byte[] UnpackBits(byte[] encoded, int expectedLength)
+        {
+            var output = new byte[expectedLength];
+            var input = 0;
+            var position = 0;
+            while (input < encoded.Length && position < expectedLength)
+            {
+                var control = (sbyte)encoded[input++];
+                if (control >= 0)
+                {
+                    var count = control + 1;
+                    if (input + count > encoded.Length || position + count > expectedLength)
+                    {
+                        return null;
+                    }
+
+                    Buffer.BlockCopy(encoded, input, output, position, count);
+                    input += count;
+                    position += count;
+                }
+                else if (control >= -127)
+                {
+                    var count = 1 - control;
+                    if (input >= encoded.Length || position + count > expectedLength)
+                    {
+                        return null;
+                    }
+
+                    for (var repeat = 0; repeat < count; repeat++)
+                    {
+                        output[position++] = encoded[input];
+                    }
+
+                    input++;
+                }
+            }
+
+            return position == expectedLength ? output : null;
+        }
+
+        private static string ReadAscii(BinaryReader reader, int count)
+        {
+            return Encoding.ASCII.GetString(reader.ReadBytes(count));
+        }
+
+        private static ushort ReadUInt16(BinaryReader reader)
+        {
+            var high = reader.ReadByte();
+            var low = reader.ReadByte();
+            return (ushort)((high << 8) | low);
+        }
+
+        private static uint ReadUInt32(BinaryReader reader)
+        {
+            var first = reader.ReadByte();
+            var second = reader.ReadByte();
+            var third = reader.ReadByte();
+            var fourth = reader.ReadByte();
+            return ((uint)first << 24) | ((uint)second << 16) | ((uint)third << 8) | fourth;
+        }
+
+        private static void Skip(BinaryReader reader, uint length)
+        {
+            if (length > 0)
+            {
+                reader.BaseStream.Seek(length, SeekOrigin.Current);
+            }
+        }
     }
 }
