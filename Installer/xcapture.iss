@@ -1,5 +1,5 @@
 #define MyAppName "XCapture"
-#define MyAppVersion "1.0.26"
+#define MyAppVersion "1.0.27"
 #define MyAppPublisher "XCapture"
 #define MyAppExeName "XCapture.exe"
 #define ShellExtensionClsid "{{6D6B5E0B-79B5-4A36-B1E7-9A7F243A11D4}}"

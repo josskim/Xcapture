@@ -97,13 +97,14 @@ namespace XCapture.ShellExtension
         private const uint WmDrawItem = 0x002B;
         private const uint WmMeasureItem = 0x002C;
         private const uint OdSelected = 0x0001;
-        private const int PreviewSize = 56;
-        private const int ItemHeight = 72;
-        private const int ItemWidth = 290;
+        private const int PreviewItemHeight = 176;
+        private const int ActionItemHeight = 36;
+        private const int ItemWidth = 340;
 
         private string _filePath = string.Empty;
         private Bitmap _thumbnail;
-        private uint _commandId;
+        private uint _previewCommandId;
+        private uint _openCommandId;
 
         public void Initialize(IntPtr pidlFolder, IntPtr pDataObj, IntPtr hKeyProgId)
         {
@@ -169,13 +170,19 @@ namespace XCapture.ShellExtension
                 return 0;
             }
 
-            _commandId = idCmdFirst;
-            if (!InsertMenu(hMenu, indexMenu, MfByPosition | MfOwnerDraw, new UIntPtr(idCmdFirst), IntPtr.Zero))
+            _openCommandId = idCmdFirst;
+            _previewCommandId = idCmdFirst + 1;
+            if (!InsertMenu(hMenu, indexMenu, MfByPosition | MfOwnerDraw, new UIntPtr(_openCommandId), IntPtr.Zero))
             {
                 return unchecked((int)0x80004005);
             }
 
-            return 1;
+            if (!InsertMenu(hMenu, indexMenu + 1, MfByPosition | MfOwnerDraw, new UIntPtr(_previewCommandId), IntPtr.Zero))
+            {
+                return unchecked((int)0x80004005);
+            }
+
+            return 2;
         }
 
         public void InvokeCommand(IntPtr commandInfo)
@@ -187,7 +194,8 @@ namespace XCapture.ShellExtension
 
             var verbOffset = IntPtr.Size == 8 ? 16 : 12;
             var verb = Marshal.ReadIntPtr(commandInfo, verbOffset);
-            if (verb != IntPtr.Zero && Marshal.ReadInt16(verb) != 0)
+            var command = verb == IntPtr.Zero ? 0 : Marshal.ReadInt16(verb);
+            if (command != 0 && command != 1)
             {
                 return;
             }
@@ -208,7 +216,7 @@ namespace XCapture.ShellExtension
                 return;
             }
 
-            var text = "XCapture로 보기";
+            var text = idCmd == 0 ? "XCapture로 보기" : "이미지 미리보기";
             pszName.Append(text.Length >= cchMax ? text.Substring(0, (int)cchMax - 1) : text);
         }
 
@@ -235,13 +243,13 @@ namespace XCapture.ShellExtension
             if (message == WmMeasureItem && lParam != IntPtr.Zero)
             {
                 var measure = (MEASUREITEMSTRUCT)Marshal.PtrToStructure(lParam, typeof(MEASUREITEMSTRUCT));
-                if (measure.itemID != _commandId)
+                if (measure.itemID != _previewCommandId && measure.itemID != _openCommandId)
                 {
                     return 1;
                 }
 
                 measure.itemWidth = ItemWidth;
-                measure.itemHeight = ItemHeight;
+                measure.itemHeight = (uint)(measure.itemID == _previewCommandId ? PreviewItemHeight : ActionItemHeight);
                 Marshal.StructureToPtr(measure, lParam, false);
                 return 0;
             }
@@ -249,46 +257,66 @@ namespace XCapture.ShellExtension
             if (message == WmDrawItem && lParam != IntPtr.Zero)
             {
                 var draw = (DRAWITEMSTRUCT)Marshal.PtrToStructure(lParam, typeof(DRAWITEMSTRUCT));
-                if (draw.itemID != _commandId || draw.hDC == IntPtr.Zero)
+                if ((draw.itemID != _previewCommandId && draw.itemID != _openCommandId) || draw.hDC == IntPtr.Zero)
                 {
-                    return 0;
+                    return 1;
                 }
 
-                DrawMenuItem(draw);
+                if (draw.itemID == _previewCommandId)
+                {
+                    DrawPreviewItem(draw);
+                }
+                else
+                {
+                    DrawActionItem(draw);
+                }
                 return 0;
             }
 
             return 1;
         }
 
-        private void DrawMenuItem(DRAWITEMSTRUCT draw)
+        private void DrawPreviewItem(DRAWITEMSTRUCT draw)
         {
             var selected = (draw.itemState & OdSelected) != 0;
             using (var graphics = Graphics.FromHdc(draw.hDC))
             using (var background = new SolidBrush(selected ? SystemColors.Highlight : SystemColors.Menu))
+            using (var previewBackground = new SolidBrush(Color.White))
             using (var border = new Pen(selected ? SystemColors.HighlightText : SystemColors.ControlDark))
             using (var titleBrush = new SolidBrush(selected ? SystemColors.HighlightText : SystemColors.MenuText))
             using (var detailBrush = new SolidBrush(selected ? SystemColors.HighlightText : SystemColors.GrayText))
-            using (var titleFont = new Font(SystemFonts.MenuFont, FontStyle.Bold))
             using (var detailFont = new Font(SystemFonts.MenuFont, FontStyle.Regular))
             {
                 var bounds = new Rectangle(draw.rcItem.left, draw.rcItem.top, draw.rcItem.right - draw.rcItem.left, draw.rcItem.bottom - draw.rcItem.top);
                 graphics.FillRectangle(background, bounds);
 
-                var preview = new Rectangle(bounds.Left + 8, bounds.Top + 8, PreviewSize, PreviewSize);
-                graphics.DrawRectangle(border, preview);
+                var imageBounds = new Rectangle(bounds.Left + 8, bounds.Top + 8, bounds.Width - 16, bounds.Height - 32);
+                graphics.FillRectangle(previewBackground, imageBounds);
+                graphics.DrawRectangle(border, imageBounds);
                 EnsureThumbnail();
                 if (_thumbnail != null)
                 {
-                    var destination = FitInside(_thumbnail.Size, new Rectangle(preview.Left + 1, preview.Top + 1, preview.Width - 1, preview.Height - 1));
+                    var destination = FitInside(_thumbnail.Size, new Rectangle(imageBounds.Left + 1, imageBounds.Top + 1, imageBounds.Width - 1, imageBounds.Height - 1));
                     graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
                     graphics.DrawImage(_thumbnail, destination);
                 }
-
-                var textLeft = preview.Right + 12;
                 graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-                graphics.DrawString("XCapture로 보기", titleFont, titleBrush, textLeft, bounds.Top + 16);
-                graphics.DrawString(Path.GetFileName(_filePath), detailFont, detailBrush, textLeft, bounds.Top + 40);
+                graphics.DrawString("이미지 미리보기 · " + Path.GetFileName(_filePath), detailFont, titleBrush, bounds.Left + 8, bounds.Bottom - 20);
+            }
+        }
+
+        private void DrawActionItem(DRAWITEMSTRUCT draw)
+        {
+            var selected = (draw.itemState & OdSelected) != 0;
+            using (var graphics = Graphics.FromHdc(draw.hDC))
+            using (var background = new SolidBrush(selected ? SystemColors.Highlight : SystemColors.Menu))
+            using (var titleBrush = new SolidBrush(selected ? SystemColors.HighlightText : SystemColors.MenuText))
+            using (var titleFont = new Font(SystemFonts.MenuFont, FontStyle.Bold))
+            {
+                var bounds = new Rectangle(draw.rcItem.left, draw.rcItem.top, draw.rcItem.right - draw.rcItem.left, draw.rcItem.bottom - draw.rcItem.top);
+                graphics.FillRectangle(background, bounds);
+                graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+                graphics.DrawString("XCapture로 보기", titleFont, titleBrush, bounds.Left + 12, bounds.Top + 9);
             }
         }
 
@@ -303,7 +331,7 @@ namespace XCapture.ShellExtension
             {
                 using (var source = Image.FromFile(_filePath))
                 {
-                    var size = FitInside(source.Size, new Rectangle(0, 0, PreviewSize - 2, PreviewSize - 2));
+                    var size = FitInside(source.Size, new Rectangle(0, 0, ItemWidth - 18, PreviewItemHeight - 34));
                     _thumbnail = new Bitmap(size.Width, size.Height);
                     using (var graphics = Graphics.FromImage(_thumbnail))
                     {
