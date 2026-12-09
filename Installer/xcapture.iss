@@ -1,8 +1,8 @@
 #define MyAppName "XCapture"
-#define MyAppVersion "1.0.28"
+#define MyAppVersion "1.0.29"
 #define MyAppPublisher "XCapture"
 #define MyAppExeName "XCapture.exe"
-#define ShellExtensionClsid "{{6D6B5E0B-79B5-4A36-B1E7-9A7F243A11D4}}"
+#define ShellExtensionClsid "6D6B5E0B-79B5-4A36-B1E7-9A7F243A11D4"
 #define PublishDir "..\publish-latest"
 #define IconFile "..\Assets\app.ico"
 
@@ -66,17 +66,6 @@ Root: HKCU; Subkey: "Software\Classes\.gif\OpenWithProgids"; ValueType: string; 
 Root: HKCU; Subkey: "Software\Classes\.tif\OpenWithProgids"; ValueType: string; ValueName: "XCapture.Image"; ValueData: ""; Tasks: imageviewer; Flags: uninsdeletevalue
 Root: HKCU; Subkey: "Software\Classes\.tiff\OpenWithProgids"; ValueType: string; ValueName: "XCapture.Image"; ValueData: ""; Tasks: imageviewer; Flags: uninsdeletevalue
 Root: HKCU; Subkey: "Software\Classes\.psd\OpenWithProgids"; ValueType: string; ValueName: "XCapture.Image"; ValueData: ""; Tasks: imageviewer; Flags: uninsdeletevalue
-Root: HKCU; Subkey: "Software\Classes\.psd\ShellEx\ContextMenuHandlers\XCapturePreview"; ValueType: string; ValueName: ""; ValueData: "{#ShellExtensionClsid}"; Tasks: imageviewer; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\image\shell\XCapture.View"; ValueType: none; Tasks: imageviewer; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\CLSID\{#ShellExtensionClsid}"; ValueType: string; ValueName: ""; ValueData: "XCapture 이미지 미리보기"; Tasks: imageviewer; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\CLSID\{#ShellExtensionClsid}\InprocServer32"; ValueType: string; ValueName: ""; ValueData: "mscoree.dll"; Tasks: imageviewer; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\CLSID\{#ShellExtensionClsid}\InprocServer32"; ValueType: string; ValueName: "ThreadingModel"; ValueData: "Both"; Tasks: imageviewer
-Root: HKCU; Subkey: "Software\Classes\CLSID\{#ShellExtensionClsid}\InprocServer32"; ValueType: string; ValueName: "Class"; ValueData: "XCapture.ShellExtension.XCaptureContextMenu"; Tasks: imageviewer
-Root: HKCU; Subkey: "Software\Classes\CLSID\{#ShellExtensionClsid}\InprocServer32"; ValueType: string; ValueName: "Assembly"; ValueData: "XCaptureShellExtension, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"; Tasks: imageviewer
-Root: HKCU; Subkey: "Software\Classes\CLSID\{#ShellExtensionClsid}\InprocServer32"; ValueType: string; ValueName: "RuntimeVersion"; ValueData: "v4.0.30319"; Tasks: imageviewer
-Root: HKCU; Subkey: "Software\Classes\CLSID\{#ShellExtensionClsid}\InprocServer32"; ValueType: string; ValueName: "CodeBase"; ValueData: "{app}\XCaptureShellExtension.dll"; Tasks: imageviewer
-Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\image\ShellEx\ContextMenuHandlers\XCapturePreview"; ValueType: string; ValueName: ""; ValueData: "{#ShellExtensionClsid}"; Tasks: imageviewer; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\*\ShellEx\ContextMenuHandlers\XCapturePreview"; ValueType: string; ValueName: ""; ValueData: "{#ShellExtensionClsid}"; Tasks: imageviewer; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\XCapture\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "XCapture"; Tasks: imageviewer; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\XCapture\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "화면 캡처 및 이미지 뷰어"; Tasks: imageviewer
 Root: HKCU; Subkey: "Software\XCapture\Capabilities\FileAssociations"; ValueType: string; ValueName: ".png"; ValueData: "XCapture.Image"; Tasks: imageviewer
@@ -93,8 +82,39 @@ Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueN
 Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+const
+  ShellExtensionClsid = '{#ShellExtensionClsid}';
+
 var
   ImageViewerDefaultApplied: Boolean;
+
+procedure RemoveShellExtensionRegistration;
+begin
+  RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\SystemFileAssociations\image\ShellEx\ContextMenuHandlers\XCapturePreview');
+  RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\SystemFileAssociations\.psd\ShellEx\ContextMenuHandlers\XCapturePreview');
+  RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\*\ShellEx\ContextMenuHandlers\XCapturePreview');
+  RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\.psd\ShellEx\ContextMenuHandlers\XCapturePreview');
+  RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\CLSID\{' + ShellExtensionClsid + '}');
+  RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\CLSID\{' + ShellExtensionClsid + '}}');
+end;
+
+procedure RegisterShellExtension;
+var
+  ClsidKey: String;
+  InprocKey: String;
+begin
+  ClsidKey := 'Software\Classes\CLSID\{' + ShellExtensionClsid + '}';
+  InprocKey := ClsidKey + '\InprocServer32';
+  RegWriteStringValue(HKEY_CURRENT_USER, ClsidKey, '', 'XCapture 이미지 미리보기');
+  RegWriteStringValue(HKEY_CURRENT_USER, InprocKey, '', 'mscoree.dll');
+  RegWriteStringValue(HKEY_CURRENT_USER, InprocKey, 'ThreadingModel', 'Both');
+  RegWriteStringValue(HKEY_CURRENT_USER, InprocKey, 'Class', 'XCapture.ShellExtension.XCaptureContextMenu');
+  RegWriteStringValue(HKEY_CURRENT_USER, InprocKey, 'Assembly', 'XCaptureShellExtension, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null');
+  RegWriteStringValue(HKEY_CURRENT_USER, InprocKey, 'RuntimeVersion', 'v4.0.30319');
+  RegWriteStringValue(HKEY_CURRENT_USER, InprocKey, 'CodeBase', ExpandConstant('{app}\XCaptureShellExtension.dll'));
+  RegWriteStringValue(HKEY_CURRENT_USER, 'Software\Classes\SystemFileAssociations\image\ShellEx\ContextMenuHandlers\XCapturePreview', '', '{' + ShellExtensionClsid + '}');
+  RegWriteStringValue(HKEY_CURRENT_USER, 'Software\Classes\SystemFileAssociations\.psd\ShellEx\ContextMenuHandlers\XCapturePreview', '', '{' + ShellExtensionClsid + '}');
+end;
 
 function HasTaskOverride: Boolean;
 var
@@ -129,9 +149,20 @@ begin
     if WizardSilent and not ImageViewerDefaultApplied and not HasTaskOverride then
       WizardSelectTasks('imageviewer');
 
+    RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\SystemFileAssociations\image\shell\XCapture.View');
+    RemoveShellExtensionRegistration;
     if WizardIsTaskSelected('imageviewer') then
     begin
-      RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\SystemFileAssociations\image\shell\XCapture.View');
+      RegisterShellExtension;
     end;
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+  begin
+    RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\SystemFileAssociations\image\shell\XCapture.View');
+    RemoveShellExtensionRegistration;
   end;
 end;

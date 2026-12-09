@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
-using System.Drawing.Text;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -48,25 +47,7 @@ namespace XCapture.ShellExtension
     {
         [PreserveSig] int QueryContextMenu(IntPtr hMenu, uint indexMenu, uint idCmdFirst, uint idCmdLast, uint flags);
         void InvokeCommand(IntPtr commandInfo);
-        void GetCommandString(uint idCmd, uint type, IntPtr reserved, StringBuilder name, uint maxCount);
-    }
-
-    [ComVisible(true)]
-    [ComImport]
-    [Guid("000214F4-0000-0000-C000-000000000046")]
-    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    public interface IContextMenu2 : IContextMenu
-    {
-        [PreserveSig] int HandleMenuMsg(uint message, IntPtr wParam, IntPtr lParam);
-    }
-
-    [ComVisible(true)]
-    [ComImport]
-    [Guid("BCFCE0A0-EC17-11D0-8D10-00A0C90F2719")]
-    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    public interface IContextMenu3 : IContextMenu2
-    {
-        [PreserveSig] int HandleMenuMsg2(uint message, IntPtr wParam, IntPtr lParam, IntPtr result);
+        [PreserveSig] int GetCommandString(UIntPtr idCmd, uint type, IntPtr reserved, IntPtr name, uint maxCount);
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -90,20 +71,24 @@ namespace XCapture.ShellExtension
     [ComVisible(true)]
     [Guid("6D6B5E0B-79B5-4A36-B1E7-9A7F243A11D4")]
     [ClassInterface(ClassInterfaceType.None)]
-    public sealed class XCaptureContextMenu : IShellExtInit, IContextMenu, IContextMenu2, IContextMenu3
+    public sealed class XCaptureContextMenu : IShellExtInit, IContextMenu
     {
         private const uint CmfDefaultOnly = 0x00000001;
         private const uint MfByPosition = 0x00000400;
-        private const uint MfOwnerDraw = 0x00000100;
-        private const uint WmDrawItem = 0x002B;
-        private const uint WmMeasureItem = 0x002C;
-        private const uint OdSelected = 0x0001;
+        private const uint MfBitmap = 0x00000004;
+        private const uint MfString = 0x00000000;
+        private const uint GcsVerbA = 0x00000000;
+        private const uint GcsHelpTextA = 0x00000001;
+        private const uint GcsValidateA = 0x00000002;
+        private const uint GcsVerbW = 0x00000004;
+        private const uint GcsHelpTextW = 0x00000005;
+        private const uint GcsValidateW = 0x00000006;
         private const int PreviewItemHeight = 176;
-        private const int ActionItemHeight = 36;
         private const int ItemWidth = 340;
 
         private string _filePath = string.Empty;
         private Bitmap _thumbnail;
+        private IntPtr _previewBitmapHandle;
         private uint _previewCommandId;
         private uint _openCommandId;
 
@@ -191,17 +176,31 @@ namespace XCapture.ShellExtension
 
             _openCommandId = idCmdFirst;
             _previewCommandId = idCmdFirst + 1;
-            if (!InsertMenu(hMenu, indexMenu, MfByPosition | MfOwnerDraw, new UIntPtr(_openCommandId), IntPtr.Zero))
+            if (!InsertMenuText(hMenu, indexMenu, MfByPosition | MfString, new UIntPtr(_openCommandId), "XCapture로 보기"))
             {
                 return unchecked((int)0x80004005);
             }
 
-            if (!InsertMenu(hMenu, indexMenu + 1, MfByPosition | MfOwnerDraw, new UIntPtr(_previewCommandId), IntPtr.Zero))
+            EnsureThumbnail();
+            if (_thumbnail != null)
             {
-                return unchecked((int)0x80004005);
+                _previewBitmapHandle = _thumbnail.GetHbitmap(Color.White);
             }
 
-            return 2;
+            var previewInserted = _previewBitmapHandle != IntPtr.Zero
+                && InsertMenuBitmap(hMenu, indexMenu + 1, MfByPosition | MfBitmap, new UIntPtr(_previewCommandId), _previewBitmapHandle);
+            if (previewInserted)
+            {
+                return 2;
+            }
+
+            if (_previewBitmapHandle != IntPtr.Zero)
+            {
+                DeleteObject(_previewBitmapHandle);
+                _previewBitmapHandle = IntPtr.Zero;
+            }
+
+            return 1;
         }
 
         public void InvokeCommand(IntPtr commandInfo)
@@ -228,115 +227,70 @@ namespace XCapture.ShellExtension
             Process.Start(executable, "\"" + _filePath.Replace("\"", "\"\"") + "\"");
         }
 
-        public void GetCommandString(uint idCmd, uint uType, IntPtr pReserved, StringBuilder pszName, uint cchMax)
+        [PreserveSig]
+        public int GetCommandString(UIntPtr idCmd, uint uType, IntPtr pReserved, IntPtr pszName, uint cchMax)
         {
-            if (pszName == null || cchMax == 0)
+            var commandOffset = idCmd.ToUInt64();
+            if (commandOffset > 1)
             {
-                return;
+                return 1;
             }
 
-            var text = idCmd == 0 ? "XCapture로 보기" : "이미지 미리보기";
-            pszName.Append(text.Length >= cchMax ? text.Substring(0, (int)cchMax - 1) : text);
-        }
-
-        [PreserveSig]
-        public int HandleMenuMsg(uint uMsg, IntPtr wParam, IntPtr lParam)
-        {
-            return HandleMenuMessage(uMsg, wParam, lParam);
-        }
-
-        [PreserveSig]
-        public int HandleMenuMsg2(uint uMsg, IntPtr wParam, IntPtr lParam, IntPtr plResult)
-        {
-            var result = HandleMenuMessage(uMsg, wParam, lParam);
-            if (plResult != IntPtr.Zero)
+            if (uType == GcsValidateA || uType == GcsValidateW)
             {
-                Marshal.WriteInt32(plResult, result);
-            }
-
-            return result;
-        }
-
-        private int HandleMenuMessage(uint message, IntPtr wParam, IntPtr lParam)
-        {
-            if (message == WmMeasureItem && lParam != IntPtr.Zero)
-            {
-                var measure = (MEASUREITEMSTRUCT)Marshal.PtrToStructure(lParam, typeof(MEASUREITEMSTRUCT));
-                if (measure.itemID != _previewCommandId && measure.itemID != _openCommandId)
-                {
-                    return 1;
-                }
-
-                measure.itemWidth = ItemWidth;
-                measure.itemHeight = (uint)(measure.itemID == _previewCommandId ? PreviewItemHeight : ActionItemHeight);
-                Marshal.StructureToPtr(measure, lParam, false);
                 return 0;
             }
 
-            if (message == WmDrawItem && lParam != IntPtr.Zero)
+            if (pszName == IntPtr.Zero || cchMax == 0)
             {
-                var draw = (DRAWITEMSTRUCT)Marshal.PtrToStructure(lParam, typeof(DRAWITEMSTRUCT));
-                if ((draw.itemID != _previewCommandId && draw.itemID != _openCommandId) || draw.hDC == IntPtr.Zero)
-                {
-                    return 1;
-                }
-
-                if (draw.itemID == _previewCommandId)
-                {
-                    DrawPreviewItem(draw);
-                }
-                else
-                {
-                    DrawActionItem(draw);
-                }
-                return 0;
+                return unchecked((int)0x80070057);
             }
 
-            return 1;
+            string text;
+            if (uType == GcsVerbA || uType == GcsVerbW)
+            {
+                text = commandOffset == 0 ? "xcapture_view" : "xcapture_preview";
+            }
+            else if (uType == GcsHelpTextA || uType == GcsHelpTextW)
+            {
+                text = commandOffset == 0 ? "XCapture에서 이미지 열기" : "이미지 미리보기";
+            }
+            else
+            {
+                return unchecked((int)0x80004001);
+            }
+
+            if (uType == GcsVerbW || uType == GcsHelpTextW)
+            {
+                WriteWideString(pszName, cchMax, text);
+            }
+            else
+            {
+                WriteAnsiString(pszName, cchMax, text);
+            }
+
+            return 0;
         }
 
-        private void DrawPreviewItem(DRAWITEMSTRUCT draw)
+        private static void WriteWideString(IntPtr destination, uint capacity, string value)
         {
-            var selected = (draw.itemState & OdSelected) != 0;
-            using (var graphics = Graphics.FromHdc(draw.hDC))
-            using (var background = new SolidBrush(selected ? SystemColors.Highlight : SystemColors.Menu))
-            using (var previewBackground = new SolidBrush(Color.White))
-            using (var border = new Pen(selected ? SystemColors.HighlightText : SystemColors.ControlDark))
-            using (var titleBrush = new SolidBrush(selected ? SystemColors.HighlightText : SystemColors.MenuText))
-            using (var detailBrush = new SolidBrush(selected ? SystemColors.HighlightText : SystemColors.GrayText))
-            using (var detailFont = new Font(SystemFonts.MenuFont, FontStyle.Regular))
+            var count = Math.Min(value.Length, checked((int)capacity) - 1);
+            for (var index = 0; index < count; index++)
             {
-                var bounds = new Rectangle(draw.rcItem.left, draw.rcItem.top, draw.rcItem.right - draw.rcItem.left, draw.rcItem.bottom - draw.rcItem.top);
-                graphics.FillRectangle(background, bounds);
-
-                var imageBounds = new Rectangle(bounds.Left + 8, bounds.Top + 8, bounds.Width - 16, bounds.Height - 32);
-                graphics.FillRectangle(previewBackground, imageBounds);
-                graphics.DrawRectangle(border, imageBounds);
-                EnsureThumbnail();
-                if (_thumbnail != null)
-                {
-                    var destination = FitInside(_thumbnail.Size, new Rectangle(imageBounds.Left + 1, imageBounds.Top + 1, imageBounds.Width - 1, imageBounds.Height - 1));
-                    graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                    graphics.DrawImage(_thumbnail, destination);
-                }
-                graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-                graphics.DrawString("이미지 미리보기 · " + Path.GetFileName(_filePath), detailFont, titleBrush, bounds.Left + 8, bounds.Bottom - 20);
+                Marshal.WriteInt16(destination, index * sizeof(char), value[index]);
             }
+            Marshal.WriteInt16(destination, count * sizeof(char), 0);
         }
 
-        private void DrawActionItem(DRAWITEMSTRUCT draw)
+        private static void WriteAnsiString(IntPtr destination, uint capacity, string value)
         {
-            var selected = (draw.itemState & OdSelected) != 0;
-            using (var graphics = Graphics.FromHdc(draw.hDC))
-            using (var background = new SolidBrush(selected ? SystemColors.Highlight : SystemColors.Menu))
-            using (var titleBrush = new SolidBrush(selected ? SystemColors.HighlightText : SystemColors.MenuText))
-            using (var titleFont = new Font(SystemFonts.MenuFont, FontStyle.Bold))
+            var encoded = Encoding.Default.GetBytes(value);
+            var count = Math.Min(encoded.Length, checked((int)capacity) - 1);
+            if (count > 0)
             {
-                var bounds = new Rectangle(draw.rcItem.left, draw.rcItem.top, draw.rcItem.right - draw.rcItem.left, draw.rcItem.bottom - draw.rcItem.top);
-                graphics.FillRectangle(background, bounds);
-                graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-                graphics.DrawString("XCapture로 보기", titleFont, titleBrush, bounds.Left + 12, bounds.Top + 9);
+                Marshal.Copy(encoded, 0, destination, count);
             }
+            Marshal.WriteByte(destination, count, 0);
         }
 
         private void EnsureThumbnail()
@@ -398,6 +352,12 @@ namespace XCapture.ShellExtension
 
         private void DisposeThumbnail()
         {
+            if (_previewBitmapHandle != IntPtr.Zero)
+            {
+                DeleteObject(_previewBitmapHandle);
+                _previewBitmapHandle = IntPtr.Zero;
+            }
+
             if (_thumbnail == null)
             {
                 return;
@@ -407,48 +367,23 @@ namespace XCapture.ShellExtension
             _thumbnail = null;
         }
 
-        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern bool InsertMenu(IntPtr hMenu, uint position, uint flags, UIntPtr newItem, IntPtr newItemData);
+        [DllImport("user32.dll", EntryPoint = "InsertMenuW", CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool InsertMenuText(IntPtr hMenu, uint position, uint flags, UIntPtr commandId, string text);
+
+        [DllImport("user32.dll", EntryPoint = "InsertMenuW", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool InsertMenuBitmap(IntPtr hMenu, uint position, uint flags, UIntPtr commandId, IntPtr bitmap);
+
+        [DllImport("gdi32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool DeleteObject(IntPtr objectHandle);
 
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
         private static extern uint DragQueryFile(IntPtr hDrop, uint file, StringBuilder fileName, int bufferSize);
 
         [DllImport("ole32.dll")]
         private static extern void ReleaseStgMedium(ref STGMEDIUM medium);
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct RECT
-        {
-            public int left;
-            public int top;
-            public int right;
-            public int bottom;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct MEASUREITEMSTRUCT
-        {
-            public uint ctlType;
-            public uint ctlID;
-            public uint itemID;
-            public uint itemWidth;
-            public uint itemHeight;
-            public UIntPtr itemData;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct DRAWITEMSTRUCT
-        {
-            public uint ctlType;
-            public uint ctlID;
-            public uint itemID;
-            public uint itemAction;
-            public uint itemState;
-            public IntPtr hwndItem;
-            public IntPtr hDC;
-            public RECT rcItem;
-            public UIntPtr itemData;
-        }
 
     }
 
