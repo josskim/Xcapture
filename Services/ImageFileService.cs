@@ -1,5 +1,7 @@
 using System.IO;
+using System.Text;
 using System.Windows.Media.Imaging;
+using Svg;
 
 namespace XCapture.Services;
 
@@ -13,11 +15,12 @@ public static class ImageFileService
         ".bmp",
         ".gif",
         ".tif",
-        ".tiff"
+        ".tiff",
+        ".svg"
     };
 
     public const string OpenDialogFilter =
-        "이미지 파일 (*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff)|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff|모든 파일 (*.*)|*.*";
+        "이미지 파일 (*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.svg)|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.svg|모든 파일 (*.*)|*.*";
 
     public static bool IsSupportedImage(string? path)
     {
@@ -55,6 +58,11 @@ public static class ImageFileService
     public static BitmapSource LoadImage(string path)
     {
         var normalized = NormalizePath(path);
+        if (IsSvgDocument(normalized))
+        {
+            return LoadSvg(normalized);
+        }
+
         using var stream = new FileStream(normalized, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
         if (decoder.Frames.Count == 0)
@@ -62,6 +70,36 @@ public static class ImageFileService
             throw new InvalidDataException("이미지 프레임을 읽을 수 없습니다.");
         }
 
+        var frame = decoder.Frames[0];
+        frame.Freeze();
+        return frame;
+    }
+
+    private static bool IsSvgDocument(string path)
+    {
+        if (Path.GetExtension(path).Equals(".svg", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        using var reader = new StreamReader(path, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        var header = new char[4096];
+        var length = reader.ReadBlock(header, 0, header.Length);
+        return new string(header, 0, length).IndexOf("<svg", StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    private static BitmapSource LoadSvg(string path)
+    {
+        SvgDocument.DisableDtdProcessing = true;
+        SvgDocument.ResolveExternalXmlEntites = ExternalType.None;
+        SvgDocument.ResolveExternalImages = ExternalType.None;
+        SvgDocument.ResolveExternalElements = ExternalType.None;
+
+        using var bitmap = SvgDocument.Open(path).Draw(1600, 0);
+        using var pngStream = new MemoryStream();
+        bitmap.Save(pngStream, System.Drawing.Imaging.ImageFormat.Png);
+        pngStream.Position = 0;
+        var decoder = BitmapDecoder.Create(pngStream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
         var frame = decoder.Frames[0];
         frame.Freeze();
         return frame;

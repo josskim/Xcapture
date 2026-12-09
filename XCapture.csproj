@@ -9,10 +9,13 @@
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <AssemblyName>XCapture</AssemblyName>
     <RootNamespace>XCapture</RootNamespace>
-    <Version>1.0.29</Version>
-    <AssemblyVersion>1.0.29.0</AssemblyVersion>
-    <FileVersion>1.0.29.0</FileVersion>
+    <Version>1.0.30</Version>
+    <AssemblyVersion>1.0.30.0</AssemblyVersion>
+    <FileVersion>1.0.30.0</FileVersion>
   </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Svg" Version="3.4.8" />
+  </ItemGroup>
   <ItemGroup>
     <Compile Remove="ShellExtension\**" />
     <None Include="ShellExtension\**" />

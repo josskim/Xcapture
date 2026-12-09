@@ -68,6 +68,21 @@ namespace XCapture.ShellExtension
         public IntPtr pUnkForRelease;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    public struct NativeSize
+    {
+        public int cx;
+        public int cy;
+    }
+
+    [ComImport]
+    [Guid("BCC18B79-BA16-442F-80C4-8A59C30C463B")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IShellItemImageFactory
+    {
+        [PreserveSig] int GetImage(NativeSize size, uint flags, out IntPtr image);
+    }
+
     [ComVisible(true)]
     [Guid("6D6B5E0B-79B5-4A36-B1E7-9A7F243A11D4")]
     [ClassInterface(ClassInterfaceType.None)]
@@ -91,10 +106,17 @@ namespace XCapture.ShellExtension
         private IntPtr _previewBitmapHandle;
         private uint _previewCommandId;
         private uint _openCommandId;
+        private bool _isVideo;
+
+        ~XCaptureContextMenu()
+        {
+            DisposeThumbnail();
+        }
 
         public void Initialize(IntPtr pidlFolder, IntPtr pDataObj, IntPtr hKeyProgId)
         {
             _filePath = string.Empty;
+            _isVideo = false;
             DisposeThumbnail();
 
             if (pDataObj == IntPtr.Zero)
@@ -147,7 +169,8 @@ namespace XCapture.ShellExtension
                 }
             }
 
-            if (!IsSupportedImagePath(_filePath))
+            _isVideo = IsSupportedVideoPath(_filePath);
+            if (!IsSupportedImagePath(_filePath) && !_isVideo)
             {
                 _filePath = string.Empty;
             }
@@ -163,7 +186,28 @@ namespace XCapture.ShellExtension
                 || extension.Equals(".gif", StringComparison.OrdinalIgnoreCase)
                 || extension.Equals(".tif", StringComparison.OrdinalIgnoreCase)
                 || extension.Equals(".tiff", StringComparison.OrdinalIgnoreCase)
-                || extension.Equals(".psd", StringComparison.OrdinalIgnoreCase);
+                || extension.Equals(".psd", StringComparison.OrdinalIgnoreCase)
+                || extension.Equals(".svg", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsSupportedVideoPath(string path)
+        {
+            var extension = Path.GetExtension(path);
+            return extension.Equals(".mp4", StringComparison.OrdinalIgnoreCase)
+                || extension.Equals(".mov", StringComparison.OrdinalIgnoreCase)
+                || extension.Equals(".avi", StringComparison.OrdinalIgnoreCase)
+                || extension.Equals(".wmv", StringComparison.OrdinalIgnoreCase)
+                || extension.Equals(".mkv", StringComparison.OrdinalIgnoreCase)
+                || extension.Equals(".m4v", StringComparison.OrdinalIgnoreCase)
+                || extension.Equals(".webm", StringComparison.OrdinalIgnoreCase)
+                || extension.Equals(".mpeg", StringComparison.OrdinalIgnoreCase)
+                || extension.Equals(".mpg", StringComparison.OrdinalIgnoreCase)
+                || extension.Equals(".3gp", StringComparison.OrdinalIgnoreCase)
+                || extension.Equals(".mts", StringComparison.OrdinalIgnoreCase)
+                || extension.Equals(".m2ts", StringComparison.OrdinalIgnoreCase)
+                || extension.Equals(".ts", StringComparison.OrdinalIgnoreCase)
+                || extension.Equals(".vob", StringComparison.OrdinalIgnoreCase)
+                || extension.Equals(".flv", StringComparison.OrdinalIgnoreCase);
         }
 
         [PreserveSig]
@@ -176,7 +220,8 @@ namespace XCapture.ShellExtension
 
             _openCommandId = idCmdFirst;
             _previewCommandId = idCmdFirst + 1;
-            if (!InsertMenuText(hMenu, indexMenu, MfByPosition | MfString, new UIntPtr(_openCommandId), "XCapture로 보기"))
+            var actionText = _isVideo ? "동영상 열기" : "XCapture로 보기";
+            if (!InsertMenuText(hMenu, indexMenu, MfByPosition | MfString, new UIntPtr(_openCommandId), actionText))
             {
                 return unchecked((int)0x80004005);
             }
@@ -215,6 +260,12 @@ namespace XCapture.ShellExtension
             var command = verb == IntPtr.Zero ? 0 : Marshal.ReadInt16(verb);
             if (command != 0 && command != 1)
             {
+                return;
+            }
+
+            if (_isVideo)
+            {
+                Process.Start(new ProcessStartInfo { FileName = _filePath, UseShellExecute = true });
                 return;
             }
 
@@ -327,13 +378,60 @@ namespace XCapture.ShellExtension
 
         private static Image LoadPreviewImage(string path)
         {
+            if (IsSupportedVideoPath(path))
+            {
+                return LoadCachedShellThumbnail(path);
+            }
+
             try
             {
                 return Image.FromFile(path);
             }
             catch
             {
-                return PsdImageDecoder.TryLoad(path);
+                Image image = PsdImageDecoder.TryLoad(path);
+                return image ?? LoadCachedShellThumbnail(path);
+            }
+        }
+
+        private static Image LoadCachedShellThumbnail(string path)
+        {
+            IShellItemImageFactory factory = null;
+            IntPtr bitmapHandle = IntPtr.Zero;
+            try
+            {
+                var interfaceId = new Guid("BCC18B79-BA16-442F-80C4-8A59C30C463B");
+                var result = SHCreateItemFromParsingName(path, IntPtr.Zero, ref interfaceId, out factory);
+                if (result < 0 || factory == null)
+                {
+                    return null;
+                }
+
+                var size = new NativeSize { cx = ItemWidth - 18, cy = PreviewItemHeight - 34 };
+                const uint thumbnailOnlyCached = 0x00000018; // SIIGBF_THUMBNAILONLY | SIIGBF_INCACHEONLY
+                result = factory.GetImage(size, thumbnailOnlyCached, out bitmapHandle);
+                if (result < 0 || bitmapHandle == IntPtr.Zero)
+                {
+                    return null;
+                }
+
+                return Image.FromHbitmap(bitmapHandle);
+            }
+            catch
+            {
+                return null;
+            }
+            finally
+            {
+                if (bitmapHandle != IntPtr.Zero)
+                {
+                    DeleteObject(bitmapHandle);
+                }
+
+                if (factory != null && Marshal.IsComObject(factory))
+                {
+                    Marshal.ReleaseComObject(factory);
+                }
             }
         }
 
@@ -381,6 +479,9 @@ namespace XCapture.ShellExtension
 
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
         private static extern uint DragQueryFile(IntPtr hDrop, uint file, StringBuilder fileName, int bufferSize);
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = true)]
+        private static extern int SHCreateItemFromParsingName(string path, IntPtr bindContext, ref Guid interfaceId, out IShellItemImageFactory imageFactory);
 
         [DllImport("ole32.dll")]
         private static extern void ReleaseStgMedium(ref STGMEDIUM medium);

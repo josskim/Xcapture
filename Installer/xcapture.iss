@@ -1,5 +1,5 @@
 #define MyAppName "XCapture"
-#define MyAppVersion "1.0.29"
+#define MyAppVersion "1.0.30"
 #define MyAppPublisher "XCapture"
 #define MyAppExeName "XCapture.exe"
 #define ShellExtensionClsid "6D6B5E0B-79B5-4A36-B1E7-9A7F243A11D4"
@@ -58,6 +58,7 @@ Root: HKCU; Subkey: "Software\Classes\Applications\{#MyAppExeName}\SupportedType
 Root: HKCU; Subkey: "Software\Classes\Applications\{#MyAppExeName}\SupportedTypes"; ValueType: string; ValueName: ".tif"; ValueData: ""; Tasks: imageviewer
 Root: HKCU; Subkey: "Software\Classes\Applications\{#MyAppExeName}\SupportedTypes"; ValueType: string; ValueName: ".tiff"; ValueData: ""; Tasks: imageviewer
 Root: HKCU; Subkey: "Software\Classes\Applications\{#MyAppExeName}\SupportedTypes"; ValueType: string; ValueName: ".psd"; ValueData: ""; Tasks: imageviewer
+Root: HKCU; Subkey: "Software\Classes\Applications\{#MyAppExeName}\SupportedTypes"; ValueType: string; ValueName: ".svg"; ValueData: ""; Tasks: imageviewer
 Root: HKCU; Subkey: "Software\Classes\.png\OpenWithProgids"; ValueType: string; ValueName: "XCapture.Image"; ValueData: ""; Tasks: imageviewer; Flags: uninsdeletevalue
 Root: HKCU; Subkey: "Software\Classes\.jpg\OpenWithProgids"; ValueType: string; ValueName: "XCapture.Image"; ValueData: ""; Tasks: imageviewer; Flags: uninsdeletevalue
 Root: HKCU; Subkey: "Software\Classes\.jpeg\OpenWithProgids"; ValueType: string; ValueName: "XCapture.Image"; ValueData: ""; Tasks: imageviewer; Flags: uninsdeletevalue
@@ -66,6 +67,7 @@ Root: HKCU; Subkey: "Software\Classes\.gif\OpenWithProgids"; ValueType: string; 
 Root: HKCU; Subkey: "Software\Classes\.tif\OpenWithProgids"; ValueType: string; ValueName: "XCapture.Image"; ValueData: ""; Tasks: imageviewer; Flags: uninsdeletevalue
 Root: HKCU; Subkey: "Software\Classes\.tiff\OpenWithProgids"; ValueType: string; ValueName: "XCapture.Image"; ValueData: ""; Tasks: imageviewer; Flags: uninsdeletevalue
 Root: HKCU; Subkey: "Software\Classes\.psd\OpenWithProgids"; ValueType: string; ValueName: "XCapture.Image"; ValueData: ""; Tasks: imageviewer; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.svg\OpenWithProgids"; ValueType: string; ValueName: "XCapture.Image"; ValueData: ""; Tasks: imageviewer; Flags: uninsdeletevalue
 Root: HKCU; Subkey: "Software\XCapture\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "XCapture"; Tasks: imageviewer; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\XCapture\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "화면 캡처 및 이미지 뷰어"; Tasks: imageviewer
 Root: HKCU; Subkey: "Software\XCapture\Capabilities\FileAssociations"; ValueType: string; ValueName: ".png"; ValueData: "XCapture.Image"; Tasks: imageviewer
@@ -76,6 +78,7 @@ Root: HKCU; Subkey: "Software\XCapture\Capabilities\FileAssociations"; ValueType
 Root: HKCU; Subkey: "Software\XCapture\Capabilities\FileAssociations"; ValueType: string; ValueName: ".tif"; ValueData: "XCapture.Image"; Tasks: imageviewer
 Root: HKCU; Subkey: "Software\XCapture\Capabilities\FileAssociations"; ValueType: string; ValueName: ".tiff"; ValueData: "XCapture.Image"; Tasks: imageviewer
 Root: HKCU; Subkey: "Software\XCapture\Capabilities\FileAssociations"; ValueType: string; ValueName: ".psd"; ValueData: "XCapture.Image"; Tasks: imageviewer
+Root: HKCU; Subkey: "Software\XCapture\Capabilities\FileAssociations"; ValueType: string; ValueName: ".svg"; ValueData: "XCapture.Image"; Tasks: imageviewer
 Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "XCapture"; ValueData: "Software\XCapture\Capabilities"; Tasks: imageviewer; Flags: uninsdeletevalue
 
 [Run]
@@ -88,10 +91,43 @@ const
 var
   ImageViewerDefaultApplied: Boolean;
 
+procedure RemoveShellExtensionForAssociation(Association: String);
+begin
+  RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\SystemFileAssociations\' + Association + '\ShellEx\ContextMenuHandlers\XCapturePreview');
+end;
+
+procedure RegisterShellExtensionForAssociation(Association: String);
+begin
+  RegWriteStringValue(HKEY_CURRENT_USER, 'Software\Classes\SystemFileAssociations\' + Association + '\ShellEx\ContextMenuHandlers\XCapturePreview', '', '{' + ShellExtensionClsid + '}');
+end;
+
 procedure RemoveShellExtensionRegistration;
 begin
-  RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\SystemFileAssociations\image\ShellEx\ContextMenuHandlers\XCapturePreview');
-  RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\SystemFileAssociations\.psd\ShellEx\ContextMenuHandlers\XCapturePreview');
+  RemoveShellExtensionForAssociation('image');
+  RemoveShellExtensionForAssociation('.png');
+  RemoveShellExtensionForAssociation('.jpg');
+  RemoveShellExtensionForAssociation('.jpeg');
+  RemoveShellExtensionForAssociation('.bmp');
+  RemoveShellExtensionForAssociation('.gif');
+  RemoveShellExtensionForAssociation('.tif');
+  RemoveShellExtensionForAssociation('.tiff');
+  RemoveShellExtensionForAssociation('.psd');
+  RemoveShellExtensionForAssociation('.svg');
+  RemoveShellExtensionForAssociation('.mp4');
+  RemoveShellExtensionForAssociation('.mov');
+  RemoveShellExtensionForAssociation('.avi');
+  RemoveShellExtensionForAssociation('.wmv');
+  RemoveShellExtensionForAssociation('.mkv');
+  RemoveShellExtensionForAssociation('.m4v');
+  RemoveShellExtensionForAssociation('.webm');
+  RemoveShellExtensionForAssociation('.mpeg');
+  RemoveShellExtensionForAssociation('.mpg');
+  RemoveShellExtensionForAssociation('.3gp');
+  RemoveShellExtensionForAssociation('.mts');
+  RemoveShellExtensionForAssociation('.m2ts');
+  RemoveShellExtensionForAssociation('.ts');
+  RemoveShellExtensionForAssociation('.vob');
+  RemoveShellExtensionForAssociation('.flv');
   RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\*\ShellEx\ContextMenuHandlers\XCapturePreview');
   RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\.psd\ShellEx\ContextMenuHandlers\XCapturePreview');
   RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\CLSID\{' + ShellExtensionClsid + '}');
@@ -112,8 +148,31 @@ begin
   RegWriteStringValue(HKEY_CURRENT_USER, InprocKey, 'Assembly', 'XCaptureShellExtension, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null');
   RegWriteStringValue(HKEY_CURRENT_USER, InprocKey, 'RuntimeVersion', 'v4.0.30319');
   RegWriteStringValue(HKEY_CURRENT_USER, InprocKey, 'CodeBase', ExpandConstant('{app}\XCaptureShellExtension.dll'));
-  RegWriteStringValue(HKEY_CURRENT_USER, 'Software\Classes\SystemFileAssociations\image\ShellEx\ContextMenuHandlers\XCapturePreview', '', '{' + ShellExtensionClsid + '}');
-  RegWriteStringValue(HKEY_CURRENT_USER, 'Software\Classes\SystemFileAssociations\.psd\ShellEx\ContextMenuHandlers\XCapturePreview', '', '{' + ShellExtensionClsid + '}');
+  RegisterShellExtensionForAssociation('image');
+  RegisterShellExtensionForAssociation('.png');
+  RegisterShellExtensionForAssociation('.jpg');
+  RegisterShellExtensionForAssociation('.jpeg');
+  RegisterShellExtensionForAssociation('.bmp');
+  RegisterShellExtensionForAssociation('.gif');
+  RegisterShellExtensionForAssociation('.tif');
+  RegisterShellExtensionForAssociation('.tiff');
+  RegisterShellExtensionForAssociation('.psd');
+  RegisterShellExtensionForAssociation('.svg');
+  RegisterShellExtensionForAssociation('.mp4');
+  RegisterShellExtensionForAssociation('.mov');
+  RegisterShellExtensionForAssociation('.avi');
+  RegisterShellExtensionForAssociation('.wmv');
+  RegisterShellExtensionForAssociation('.mkv');
+  RegisterShellExtensionForAssociation('.m4v');
+  RegisterShellExtensionForAssociation('.webm');
+  RegisterShellExtensionForAssociation('.mpeg');
+  RegisterShellExtensionForAssociation('.mpg');
+  RegisterShellExtensionForAssociation('.3gp');
+  RegisterShellExtensionForAssociation('.mts');
+  RegisterShellExtensionForAssociation('.m2ts');
+  RegisterShellExtensionForAssociation('.ts');
+  RegisterShellExtensionForAssociation('.vob');
+  RegisterShellExtensionForAssociation('.flv');
 end;
 
 function HasTaskOverride: Boolean;
