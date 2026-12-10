@@ -8,6 +8,13 @@ namespace XCapture.Services;
 
 public static class ImageOperations
 {
+    public static BitmapSource RotateQuarterTurn(BitmapSource image, bool clockwise)
+    {
+        var rotated = new TransformedBitmap(image, new RotateTransform(clockwise ? 90 : -90));
+        if (rotated.CanFreeze) rotated.Freeze();
+        return rotated;
+    }
+
     public static BitmapSource MergeVertical(IReadOnlyList<BitmapSource> images)
     {
         if (images.Count == 0) throw new ArgumentException("이미지를 선택해주세요.");

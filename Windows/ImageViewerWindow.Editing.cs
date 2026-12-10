@@ -9,7 +9,9 @@ using Button = System.Windows.Controls.Button;
 using Brushes = System.Windows.Media.Brushes;
 using Color = System.Windows.Media.Color;
 using ColorConverter = System.Windows.Media.ColorConverter;
+using ContextMenu = System.Windows.Controls.ContextMenu;
 using MessageBox = System.Windows.MessageBox;
+using PlacementMode = System.Windows.Controls.Primitives.PlacementMode;
 
 namespace XCapture.Windows;
 
@@ -114,6 +116,54 @@ public partial class ImageViewerWindow
     }
 
     private void SaveButton_Click(object sender, RoutedEventArgs e) => SaveEditedImage();
+
+    private void RotateMenuButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { ContextMenu: ContextMenu menu } button) return;
+        menu.PlacementTarget = button;
+        menu.Placement = PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
+
+    private void RotateLeftMenuItem_Click(object sender, RoutedEventArgs e) => RotateCurrentImage(clockwise: false);
+
+    private void RotateRightMenuItem_Click(object sender, RoutedEventArgs e) => RotateCurrentImage(clockwise: true);
+
+    private void RotateHalfTurnMenuItem_Click(object sender, RoutedEventArgs e) => RotateCurrentImage(clockwise: true, halfTurn: true);
+
+    private void RotateCurrentImage(bool clockwise, bool halfTurn = false)
+    {
+        if (_currentImage is null || _currentIndex < 0 || _currentIndex >= _imagePaths.Count) return;
+
+        try
+        {
+            var rotated = ImageOperations.RotateQuarterTurn(RenderEditedImage(), clockwise);
+            if (halfTurn)
+            {
+                rotated = ImageOperations.RotateQuarterTurn(rotated, clockwise);
+            }
+
+            _currentImage = rotated;
+            ViewerImage.Source = rotated;
+            _changingStrokes = true;
+            InkLayer.Strokes.Clear();
+            _changingStrokes = false;
+            _undo.Clear();
+            _lastStrokes = new StrokeCollection();
+            _hasUnsavedEdits = true;
+            UpdateDisplaySize();
+            _fitToWindow = true;
+            FitImageToWindow();
+            UpdateMetadata(_imagePaths[_currentIndex]);
+        }
+        catch (Exception ex)
+        {
+            _changingStrokes = false;
+            LogService.Error(ex, "Failed to rotate image");
+            MessageBox.Show(this, $"이미지를 회전하지 못했습니다.\n{ex.Message}", "XViewer", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
     private bool SaveEditedImage()
     {
         if (_currentImage is null) return false;

@@ -75,6 +75,16 @@
                     <Button Content="열기" Click="OpenButton_Click" Style="{StaticResource ViewerButtonStyle}"/>
                     <Button Content="복사" Click="CopyButton_Click" Style="{StaticResource ViewerButtonStyle}"/>
                     <Button Content="저장" Click="SaveButton_Click" Style="{StaticResource ViewerButtonStyle}"/>
+                    <Button Content="회전 ▾" Click="RotateMenuButton_Click" Style="{StaticResource ViewerButtonStyle}">
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="왼쪽으로 90° 회전" Click="RotateLeftMenuItem_Click"/>
+                                <MenuItem Header="오른쪽으로 90° 회전" Click="RotateRightMenuItem_Click"/>
+                                <Separator/>
+                                <MenuItem Header="180° 회전" Click="RotateHalfTurnMenuItem_Click"/>
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
                     <Button Content="인쇄" Click="PrintButton_Click" Style="{StaticResource ViewerButtonStyle}"/>
                     <Button Content="이미지 합치기" Click="MergeButton_Click" Style="{StaticResource ViewerButtonStyle}"/>
                     <Button Content="크기·형식 변환" Click="ConvertButton_Click" Style="{StaticResource ViewerButtonStyle}"/>
