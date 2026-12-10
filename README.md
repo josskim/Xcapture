@@ -36,11 +36,10 @@ dotnet run
 ## Publish
 
 ```powershell
-dotnet publish -c Release -r win-x64 --self-contained true `
-  -p:PublishSingleFile=true `
-  -p:IncludeNativeLibrariesForSelfExtract=true `
-  -o D:\dev\xcapture\publish-latest
+.\Tools\Publish-XCapture.ps1
 ```
+
+The publishing script clears stale output, explicitly creates a self-contained single-file build, and verifies that framework-dependent launch files are absent before the installer is compiled. The installer reads from `publish-latest`.
 
 ## Build Installer
 
