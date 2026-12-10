@@ -1,13 +1,15 @@
 param(
     [Parameter(Mandatory = $true)]
-    [string]$OutputDirectory
+    [string]$OutputDirectory,
+    [Parameter(Mandatory = $true)]
+    [string]$Version
 )
 
 $ErrorActionPreference = 'Stop'
 $source = Join-Path $PSScriptRoot '..\ShellExtension\XCaptureContextMenu.cs'
 $source = [System.IO.Path]::GetFullPath($source)
 $outputDirectory = [System.IO.Path]::GetFullPath($OutputDirectory)
-$output = Join-Path $outputDirectory 'XCaptureShellExtension.dll'
+$output = Join-Path $outputDirectory "XCaptureShellExtension-$Version.dll"
 $candidates = @(
     (Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'),
     (Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe')

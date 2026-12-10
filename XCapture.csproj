@@ -13,9 +13,9 @@
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <AssemblyName>XCapture</AssemblyName>
     <RootNamespace>XCapture</RootNamespace>
-    <Version>1.0.33</Version>
-    <AssemblyVersion>1.0.33.0</AssemblyVersion>
-    <FileVersion>1.0.33.0</FileVersion>
+    <Version>1.0.34</Version>
+    <AssemblyVersion>1.0.34.0</AssemblyVersion>
+    <FileVersion>1.0.34.0</FileVersion>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Svg" Version="3.4.8" />
@@ -29,6 +29,6 @@
     <Content Include="doc\camera.mp3" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Always" TargetPath="Assets\camera.mp3" />
   </ItemGroup>
   <Target Name="BuildShellExtension" AfterTargets="Publish">
-    <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\Tools\Build-ShellExtension.ps1&quot; -OutputDirectory &quot;$(PublishDir).&quot;" />
+    <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\Tools\Build-ShellExtension.ps1&quot; -OutputDirectory &quot;$(PublishDir).&quot; -Version &quot;$(Version)&quot;" />
   </Target>
 </Project>

@@ -1,7 +1,8 @@
 #define MyAppName "XCapture"
-#define MyAppVersion "1.0.33"
+#define MyAppVersion "1.0.34"
 #define MyAppPublisher "XCapture"
 #define MyAppExeName "XCapture.exe"
+#define ShellExtensionFileName "XCaptureShellExtension-{#MyAppVersion}.dll"
 #define ShellExtensionClsid "6D6B5E0B-79B5-4A36-B1E7-9A7F243A11D4"
 #define PublishDir "..\publish-latest"
 #define IconFile "..\Assets\app.ico"
@@ -20,7 +21,7 @@ Compression=lzma
 SolidCompression=yes
 WizardStyle=modern
 PrivilegesRequired=lowest
-CloseApplications=yes
+CloseApplications=no
 RestartApplications=no
 ChangesAssociations=yes
 UninstallDisplayIcon={app}\{#MyAppExeName}
@@ -147,7 +148,7 @@ begin
   RegWriteStringValue(HKEY_CURRENT_USER, InprocKey, 'Class', 'XCapture.ShellExtension.XCaptureContextMenu');
   RegWriteStringValue(HKEY_CURRENT_USER, InprocKey, 'Assembly', 'XCaptureShellExtension, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null');
   RegWriteStringValue(HKEY_CURRENT_USER, InprocKey, 'RuntimeVersion', 'v4.0.30319');
-  RegWriteStringValue(HKEY_CURRENT_USER, InprocKey, 'CodeBase', ExpandConstant('{app}\XCaptureShellExtension.dll'));
+  RegWriteStringValue(HKEY_CURRENT_USER, InprocKey, 'CodeBase', ExpandConstant('{app}\{#ShellExtensionFileName}'));
   RegisterShellExtensionForAssociation('image');
   RegisterShellExtensionForAssociation('.png');
   RegisterShellExtensionForAssociation('.jpg');
